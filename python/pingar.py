@@ -292,6 +292,9 @@ def testar(ativo):
         "equipamento":
             ativo.get("equipamento"),
 
+        "tipo":
+            ativo.get("tipo"),
+
         "host":
             host,
 
@@ -359,6 +362,7 @@ def testar(ativo):
         agora_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
         return {
             "equipamento": ativo.get("equipamento"),
+            "tipo": ativo.get("tipo"),
             "host": host,
             "estado": ativo.get("estado"),
             "unidade": ativo.get("unidade"),

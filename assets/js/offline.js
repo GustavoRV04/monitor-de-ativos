@@ -1,7 +1,39 @@
-// Página de equipamentos offline: só quem precisa de apoio, agrupado por
-// unidade e com o tempo fora calculado a partir de offline_desde.
+// Página de equipamentos offline para a TV da sala: duas colunas, fonte
+// grande, sem nome da unidade (o nome do equipamento já identifica).
+// Uma TV abre /offline?tipo=SW (switches), a outra /offline?tipo=RA
+// (roteadores); sem parâmetro, mostra todos.
 let dadosOffline = null;
 let carregandoOffline = false;
+
+const tipoParam = (new URLSearchParams(window.location.search).get("tipo") || "").toUpperCase();
+const tipoSelecionado =
+    ["SW", "SWITCH", "SWITCHES"].includes(tipoParam) ? "SWITCH" :
+    ["RA", "ROTEADOR", "ROTEADORES"].includes(tipoParam) ? "ROTEADOR" : "";
+
+function tipoDoItem(item) {
+    if (item.tipo) return String(item.tipo).toUpperCase();
+    const nome = String(item.equipamento || item.host || "").toUpperCase();
+    if (nome.includes("SW")) return "SWITCH";
+    if (nome.includes("RA")) return "ROTEADOR";
+    return "OUTRO";
+}
+
+function equipamentosDoTipo() {
+    const todos = dadosOffline?.equipamentos || [];
+    return tipoSelecionado ? todos.filter(item => tipoDoItem(item) === tipoSelecionado) : todos;
+}
+
+(function aplicarTipoSelecionado() {
+    const rotulo = tipoSelecionado === "SWITCH" ? "Switches offline (SW)"
+        : tipoSelecionado === "ROTEADOR" ? "Roteadores offline (RA)"
+        : "Equipamentos offline";
+    document.getElementById("tituloOffline").textContent = rotulo;
+    document.title = `${rotulo} — Ping Monitor`;
+    const ativo = tipoSelecionado === "SWITCH" ? "SW" : tipoSelecionado === "ROTEADOR" ? "RA" : "";
+    document.querySelectorAll("[data-tipo-link]").forEach(link => {
+        link.classList.toggle("active", link.dataset.tipoLink === ativo);
+    });
+})();
 
 function escaparHtml(valor) {
     return String(valor ?? "")
@@ -110,7 +142,7 @@ function equipamentosFiltrados() {
     const estado = document.getElementById("filtroEstado").value;
     const tempoMinimo = Number(document.getElementById("filtroTempo").value || 0);
 
-    return (dadosOffline?.equipamentos || []).filter(item => {
+    return equipamentosDoTipo().filter(item => {
         if (estado && item.estado !== estado) return false;
         if (duracaoSegundos(item) < tempoMinimo) return false;
         if (!termo) return true;
@@ -121,9 +153,10 @@ function equipamentosFiltrados() {
 function renderizarOffline() {
     if (!dadosOffline) return;
 
-    const todos = dadosOffline.equipamentos || [];
-    document.getElementById("totalOffline").textContent = dadosOffline.total_offline ?? todos.length;
-    document.getElementById("unidadesAfetadas").textContent = dadosOffline.unidades_afetadas ?? 0;
+    const todos = equipamentosDoTipo();
+    document.getElementById("totalOffline").textContent = todos.length;
+    document.getElementById("unidadesAfetadas").textContent =
+        new Set(todos.map(x => `${x.estado}|${x.unidade}`)).size;
     document.getElementById("ultimaVerificacao").textContent =
         formatarDataCurta(dadosOffline.ultima_atualizacao);
 
@@ -145,7 +178,7 @@ function renderizarOffline() {
         const pior = [...todos].sort((a, b) => duracaoSegundos(b) - duracaoSegundos(a))[0];
         document.getElementById("maiorTempo").textContent = formatarDuracao(duracaoSegundos(pior));
         document.getElementById("maiorTempoDetalhe").textContent =
-            `${pior.unidade || ""} · ${pior.equipamento || ""}`;
+            pior.equipamento || pior.host || "";
     } else {
         document.getElementById("maiorTempo").textContent = "—";
         document.getElementById("maiorTempoDetalhe").textContent = "";
@@ -154,12 +187,12 @@ function renderizarOffline() {
     const filtrados = equipamentosFiltrados();
     const unidadesFiltradas = new Set(filtrados.map(x => `${x.estado}|${x.unidade}`)).size;
     document.getElementById("resumoFiltro").textContent = todos.length
-        ? `Mostrando ${filtrados.length} de ${todos.length} equipamento(s) offline em ${unidadesFiltradas} unidade(s).`
+        ? `Mostrando ${filtrados.length} de ${todos.length} em ${unidadesFiltradas} unidade(s).`
         : "";
 
     const lista = document.getElementById("listaOffline");
     if (!todos.length) {
-        lista.innerHTML = `<div class="estado-vazio tudo-online">🟢 Nenhum equipamento offline na última verificação.</div>`;
+        lista.innerHTML = `<div class="estado-vazio tudo-online">🟢 Nenhum ${tipoSelecionado === "SWITCH" ? "switch" : tipoSelecionado === "ROTEADOR" ? "roteador" : "equipamento"} offline na última verificação.</div>`;
         return;
     }
     if (!filtrados.length) {
@@ -167,57 +200,36 @@ function renderizarOffline() {
         return;
     }
 
-    // Agrupa por unidade: é a unidade que precisa de apoio, não o host solto.
-    const grupos = new Map();
-    for (const item of filtrados) {
-        const chave = `${item.estado || ""}|${item.unidade || "Sem unidade"}`;
-        if (!grupos.has(chave)) {
-            grupos.set(chave, { estado: item.estado, unidade: item.unidade, itens: [] });
-        }
-        grupos.get(chave).itens.push(item);
-    }
-
     const ordenacao = document.getElementById("ordenacao").value;
-    const gruposOrdenados = [...grupos.values()];
-    for (const grupo of gruposOrdenados) {
-        grupo.itens.sort((a, b) => duracaoSegundos(b) - duracaoSegundos(a));
-        grupo.maiorTempo = Math.max(...grupo.itens.map(duracaoSegundos));
-        grupo.menorTempo = Math.min(...grupo.itens.map(duracaoSegundos));
-    }
-    gruposOrdenados.sort((a, b) => {
-        if (ordenacao === "unidade") {
-            return `${a.estado} ${a.unidade}`.localeCompare(`${b.estado} ${b.unidade}`, "pt-BR");
+    const ordenados = [...filtrados].sort((a, b) => {
+        if (ordenacao === "equipamento") {
+            return String(a.equipamento || a.host).localeCompare(String(b.equipamento || b.host), "pt-BR");
         }
-        if (ordenacao === "queda-recente") return a.menorTempo - b.menorTempo;
-        return b.maiorTempo - a.maiorTempo;
+        if (ordenacao === "queda-recente") return duracaoSegundos(a) - duracaoSegundos(b);
+        return duracaoSegundos(b) - duracaoSegundos(a);
     });
 
-    lista.innerHTML = gruposOrdenados.map(grupo => `
-        <article class="unidade-offline">
-            <header>
-                <h2>${escaparHtml(grupo.unidade || "Sem unidade")} <span class="estado">${escaparHtml(grupo.estado || "")}</span></h2>
-                <span class="badge-offline">🔴 ${grupo.itens.length}</span>
-            </header>
-            ${grupo.itens.map(item => {
-                // Equipamento e host costumam ser o mesmo nome: mostrar uma vez.
-                const mesmoNome = normalizar(item.equipamento) === normalizar(item.host);
-                const identificacao = mesmoNome
-                    ? `<span class="nome">${escaparHtml(item.equipamento || item.host || "Equipamento")}</span>`
-                    : `<span class="nome">${escaparHtml(item.equipamento || "Equipamento")}</span> <span class="host">${escaparHtml(item.host || "")}</span>`;
-                return `
-                <div class="equipamento-offline">
-                    <div class="identificacao" title="${escaparHtml(item.equipamento || "")} ${escaparHtml(item.host || "")}">
-                        ${identificacao}
-                        <span class="desde">desde ${escaparHtml(formatarDataCurta(item.offline_desde))}${item.offline_desde_estimado ? "*" : ""}</span>
-                    </div>
-                    <div class="tempo-offline">
-                        <span class="duracao">${escaparHtml(formatarDuracao(duracaoSegundos(item)))}</span>
-                        <button type="button" data-monitorar="${escaparHtml(item.host || "")}" title="Monitorar ping deste host">ping</button>
-                    </div>
-                </div>`;
-            }).join("")}
-        </article>
-    `).join("");
+    const rolagemAntes = window.scrollY;
+    lista.innerHTML = ordenados.map(item => {
+        // Equipamento e host costumam ser o mesmo nome: mostrar uma vez.
+        const mesmoNome = normalizar(item.equipamento) === normalizar(item.host);
+        const identificacao = mesmoNome
+            ? `<span class="nome">${escaparHtml(item.equipamento || item.host || "Equipamento")}</span>`
+            : `<span class="nome">${escaparHtml(item.equipamento || "Equipamento")}</span> <span class="host">${escaparHtml(item.host || "")}</span>`;
+        return `
+        <div class="equipamento-offline">
+            <div class="identificacao" title="${escaparHtml(item.unidade || "")} · ${escaparHtml(item.equipamento || "")} ${escaparHtml(item.host || "")}">
+                ${identificacao}
+                <span class="desde">desde ${escaparHtml(formatarDataCurta(item.offline_desde))}${item.offline_desde_estimado ? "*" : ""}</span>
+            </div>
+            <div class="tempo-offline">
+                <span class="duracao">${escaparHtml(formatarDuracao(duracaoSegundos(item)))}</span>
+                <button type="button" data-monitorar="${escaparHtml(item.host || "")}" title="Monitorar ping deste host">ping</button>
+            </div>
+        </div>`;
+    }).join("");
+    // Não perder a posição da rolagem automática a cada atualização.
+    if (rolagemAntes > 0) window.scrollTo(0, rolagemAntes);
 }
 
 async function monitorarPingOffline(host) {
@@ -254,6 +266,32 @@ document.getElementById("telaCheia").addEventListener("click", () => {
 });
 
 carregarOffline();
+
+// Rolagem automática lenta para a TV: se a lista não couber na tela,
+// desce devagar, pausa no fim, volta ao topo e repete. Qualquer
+// interação manual pausa a rolagem por 20 segundos.
+let rolagemPausadaAte = 0;
+let rolagemPausaFimAte = 0;
+for (const evento of ["wheel", "touchstart", "keydown"]) {
+    window.addEventListener(evento, () => { rolagemPausadaAte = Date.now() + 20000; }, { passive: true });
+}
+setInterval(() => {
+    const caixa = document.getElementById("rolagemAuto");
+    if (!caixa?.checked || document.hidden || Date.now() < rolagemPausadaAte) return;
+    const maximo = document.documentElement.scrollHeight - window.innerHeight;
+    if (maximo <= 0) return;
+    if (window.scrollY >= maximo - 2) {
+        if (!rolagemPausaFimAte) rolagemPausaFimAte = Date.now() + 4000;
+        if (Date.now() >= rolagemPausaFimAte) {
+            rolagemPausaFimAte = 0;
+            rolagemPausadaAte = Date.now() + 4000;
+            window.scrollTo(0, 0);
+        }
+        return;
+    }
+    rolagemPausaFimAte = 0;
+    window.scrollBy(0, 1);
+}, 50);
 
 // Recarrega os dados a cada 30s (se ligado) e, de qualquer forma,
 // recalcula os tempos exibidos a cada minuto sem precisar recarregar.
