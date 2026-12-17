@@ -7,6 +7,8 @@ from statistics import mean
 from datetime import datetime
 from tempfile import NamedTemporaryFile
 
+from ping_cmd import comando_ping, kwargs_ping, ping_respondeu
+
 def carregar_status():
 
     if ARQ_STATUS.exists():
@@ -78,23 +80,12 @@ def testar_mtu(ip):
     try:
 
         resultado = subprocess.run(
-            [
-                "ping",
-                "-c",
-                "1",
-                "-f",
-                "-l",
-                "1472",
-                ip
-            ],
-            capture_output=True,
-            text=True,
-            encoding="cp850",
-            errors="ignore",
-            timeout=5
+            comando_ping(ip, quantidade=1, timeout_ms=2000, mtu=True),
+            timeout=5,
+            **kwargs_ping()
         )
 
-        return resultado.returncode == 0
+        return ping_respondeu(resultado.stdout, resultado.returncode)
 
     except Exception:
 
@@ -106,17 +97,9 @@ def testar_circuito(ip):
     try:
 
         resultado = subprocess.run(
-            [
-                "ping",
-                "-c",
-                str(PINGS_POR_CIRCUITO),
-                ip
-            ],
-            capture_output=True,
-            text=True,
-            encoding="cp850",
-            errors="ignore",
+            comando_ping(ip, quantidade=PINGS_POR_CIRCUITO, timeout_ms=2000),
             timeout=50,
+            **kwargs_ping()
         )
 
         saida = resultado.stdout

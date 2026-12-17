@@ -1,0 +1,58 @@
+MONITOR DE ATIVOS - TESTE LOCAL NO WINDOWS
+==========================================
+
+Branch Windows: mesmo código e lógica da branch Linux (mini PC),
+com a sintaxe de ping do Windows (ping -n/-w) e escutando só na
+própria máquina. Página nova: /offline.
+
+JEITO RÁPIDO
+------------
+1) Baixar a branch Windows do GitHub (Code > Download ZIP, com a
+   branch Windows selecionada) ou:  git clone -b Windows <repo>
+2) Descompactar, entrar na pasta e dar dois cliques em
+   iniciar-windows.bat
+   Ele cria o .venv, instala as dependências e sobe o sistema.
+3) Abrir no navegador:  http://127.0.0.1:5000/offline
+   Aguardar o primeiro ciclo de ping terminar nos logs.
+4) Parar: Ctrl + C na janela do terminal.
+
+PELO POWERSHELL (manual)
+------------------------
+   cd caminho\para\monitor-de-ativos
+   py --version
+   py -m venv .venv
+   .venv\Scripts\python.exe -m pip install -r requirements.txt
+   $env:MONITOR_HOST = "127.0.0.1"
+   .venv\Scripts\python.exe python\api.py
+
+   Usar o python.exe do .venv direto evita o bloqueio de
+   execução de scripts do PowerShell (Activate.ps1).
+   Se "py" não existir, trocar por "python" (precisa estar no PATH;
+   na instalação do Python, marcar "Add python.exe to PATH").
+
+O QUE ESPERAR NO TESTE
+----------------------
+- Nos logs: "Atualizando inventário...", "Atualizando circuitos..."
+  e, ao fim do ciclo: ONLINE/OFFLINE e "Ciclo de ping: X s".
+- Fora da rede da empresa (sem VPN), os equipamentos não respondem
+  e quase tudo aparece offline: isso testa a tela e o ciclo, mas
+  não valida os equipamentos de verdade. Para validar, rodar na
+  rede da empresa ou com a VPN conectada.
+- Os dados de resultado antigos da pasta data/ são sobrescritos no
+  primeiro ciclo. Para começar o teste do zero, apagar antes:
+  data\resultado_ping.json, data\historico_ping.json,
+  data\eventos.json (se existirem).
+
+PROBLEMAS RÁPIDOS
+- Porta 5000 ocupada: já há outra cópia rodando; parar com Ctrl + C
+  na janela dela.
+- No module named flask: rodar o pip install do passo manual.
+- Firewall do Windows perguntar: permitir em rede privada.
+- /offline dá 404: pasta/branch errada; conferir se existe
+  output\offline.html.
+- Tudo offline mesmo na rede da empresa: testar no PowerShell
+  ping <host de um equipamento> e conferir DNS/VPN.
+
+AJUSTES OPCIONAIS (antes de rodar, no PowerShell)
+   $env:MONITOR_PING_INTERVALO_SEGUNDOS = "60"
+   $env:MONITOR_PING_WORKERS = "30"

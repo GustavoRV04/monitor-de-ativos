@@ -6,6 +6,8 @@ import os
 import subprocess
 import sys
 from datetime import datetime
+
+from ping_cmd import IS_WINDOWS, comando_ping, kwargs_ping, ping_respondeu
 import time
 import threading
 from pathlib import Path
@@ -327,15 +329,9 @@ def ping_manual():
             }), 400
 
         resultado = subprocess.run(
-            [
-                "ping",
-                "-c",
-                "1",
-                host
-            ],
-            capture_output=True,
-            text=True,
-            timeout=3
+            comando_ping(host, quantidade=1, timeout_ms=2000),
+            timeout=3,
+            **kwargs_ping()
         )
 
         saida = (
@@ -379,7 +375,7 @@ def ping_manual():
 
             "status":
                 "ONLINE"
-                if resultado.returncode == 0
+                if ping_respondeu(saida, resultado.returncode)
                 else "OFFLINE",
 
             "latencia":
@@ -792,7 +788,13 @@ if __name__ == "__main__":
     ).start()
 
     app.run(
-        host=os.environ.get("MONITOR_HOST", "10.68.14.22"),
+        # No Windows (teste local) escuta so na propria maquina;
+        # no Linux (mini PC) mantem o IP da empresa. MONITOR_HOST
+        # sobrescreve nos dois casos (ex.: 0.0.0.0 para a rede local).
+        host=os.environ.get(
+            "MONITOR_HOST",
+            "127.0.0.1" if IS_WINDOWS else "10.68.14.22"
+        ),
         port=int(os.environ.get("MONITOR_PORT", "5000")),
         threaded=True
     )

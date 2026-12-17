@@ -9,6 +9,8 @@ from tempfile import NamedTemporaryFile
 from pathlib import Path
 from datetime import datetime
 
+from ping_cmd import comando_ping, kwargs_ping, ping_respondeu
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 ARQ_SAIDA = (
@@ -50,21 +52,12 @@ while True:
             try:
 
                 resultado = subprocess.run(
-                    [
-                        "ping",
-                        "-c",
-                        "1",
-                        "-f",
-                        "-l",
-                        "1472",
-                        host
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=2
+                    comando_ping(host, quantidade=1, timeout_ms=2000, mtu=True),
+                    timeout=3,
+                    **kwargs_ping()
                 )
 
-                return resultado.returncode == 0
+                return ping_respondeu(resultado.stdout, resultado.returncode)
 
             except Exception:
 
@@ -75,7 +68,7 @@ while True:
 
             try:
 
-                return subprocess.run(["ping", "-c", "1", host], capture_output=True,text=True, timeout=1)
+                return subprocess.run(comando_ping(host, quantidade=1, timeout_ms=1000), timeout=2, **kwargs_ping())
 
             except subprocess.TimeoutExpired:
 

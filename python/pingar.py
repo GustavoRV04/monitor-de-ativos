@@ -10,6 +10,8 @@ from pathlib import Path
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
 
+from ping_cmd import comando_ping, kwargs_ping, ping_respondeu
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 ARQ_RESULTADO = (
     BASE_DIR /
@@ -91,7 +93,16 @@ def escrever_json_atomico(caminho, dados):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(dados, f, indent=4, ensure_ascii=False)
-        os.replace(temporario, caminho)
+        # No Windows, substituir arquivo que a API esta lendo pode dar
+        # PermissionError por um instante; tentar de novo algumas vezes.
+        for tentativa in range(10):
+            try:
+                os.replace(temporario, caminho)
+                break
+            except PermissionError:
+                if tentativa == 9:
+                    raise
+                time.sleep(0.2)
     except Exception:
         try:
             os.unlink(temporario)
@@ -163,10 +174,9 @@ def testar(ativo):
             try:
 
                 return subprocess.run(
-                    ["ping", "-c", "1", "-W", "2", host],
-                    capture_output=True,
-                    text=True,
-                    timeout=3
+                    comando_ping(host, quantidade=1, timeout_ms=2000),
+                    timeout=3,
+                    **kwargs_ping()
                 )
 
             except subprocess.TimeoutExpired:
@@ -215,7 +225,7 @@ def testar(ativo):
                 except Exception:
                     pass
 
-            if resultado.returncode == 0:
+            if ping_respondeu(saida, resultado.returncode):
                 successes += 1
                 success_flag = True
                 # Ja respondeu: nao precisa do segundo ping. Ele fica

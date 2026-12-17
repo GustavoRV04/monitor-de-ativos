@@ -2,7 +2,10 @@
 
 Sistema que centraliza e monitora os ativos de rede, informando se estão
 online ou offline e mostrando o ping dos mesmos. A branch de produção é a
-**`Linux`**, hospedada no mini PC da empresa.
+**`Linux`**, hospedada no mini PC da empresa. A branch **`Windows`** é a
+mesma lógica adaptada para teste local no Windows (ver
+`COMO-RODAR-WINDOWS.txt` e `iniciar-windows.bat`); o tutorial de
+atualização/implantação no Linux está em `COMO-RODAR.txt`.
 
 ## Páginas
 
