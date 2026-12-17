@@ -4,6 +4,7 @@
 // (roteadores); sem parâmetro, mostra todos.
 let dadosOffline = null;
 let carregandoOffline = false;
+let editandoComentarioHost = null;
 
 const tipoParam = (new URLSearchParams(window.location.search).get("tipo") || "").toUpperCase();
 const tipoSelecionado =
@@ -146,7 +147,7 @@ function equipamentosFiltrados() {
         if (estado && item.estado !== estado) return false;
         if (duracaoSegundos(item) < tempoMinimo) return false;
         if (!termo) return true;
-        return normalizar(`${item.estado} ${item.unidade} ${item.equipamento} ${item.host}`).includes(termo);
+        return normalizar(`${item.estado} ${item.unidade} ${item.equipamento} ${item.host} ${item.comentario?.texto || ""} ${item.comentario?.autor || ""}`).includes(termo);
     });
 }
 
@@ -191,6 +192,7 @@ function renderizarOffline() {
         : "";
 
     const lista = document.getElementById("listaOffline");
+    if (editandoComentarioHost && document.querySelector(".comentario-editor")) return;
     if (!todos.length) {
         lista.innerHTML = `<div class="estado-vazio tudo-online">🟢 Nenhum ${tipoSelecionado === "SWITCH" ? "switch" : tipoSelecionado === "ROTEADOR" ? "roteador" : "equipamento"} offline na última verificação.</div>`;
         return;
@@ -216,12 +218,32 @@ function renderizarOffline() {
         const identificacao = mesmoNome
             ? `<span class="nome">${escaparHtml(item.equipamento || item.host || "Equipamento")}</span>`
             : `<span class="nome">${escaparHtml(item.equipamento || "Equipamento")}</span> <span class="host">${escaparHtml(item.host || "")}</span>`;
+        const comentario = item.comentario;
+        const areaComentario = editandoComentarioHost === item.host
+            ? `<div class="comentario-editor">
+                   <input name="autor" maxlength="40" placeholder="Seu nome"
+                          value="${escaparHtml(localStorage.getItem("nomeComentario") || comentario?.autor || "")}">
+                   <input name="texto" maxlength="300"
+                          placeholder="Ex.: sendo tratado, problema é…"
+                          value="${escaparHtml(comentario?.texto || "")}">
+                   <button type="button" data-salvar-comentario="${escaparHtml(item.host || "")}">Salvar</button>
+                   <button type="button" data-cancelar-comentario>Cancelar</button>
+                   ${comentario ? `<button type="button" data-remover-comentario="${escaparHtml(item.host || "")}">Remover</button>` : ""}
+               </div>`
+            : comentario
+                ? `<span class="comentario-texto">💬 ${escaparHtml(comentario.texto)}
+                       <span class="autor">— ${escaparHtml(comentario.autor || "equipe")} · ${escaparHtml(formatarDataCurta(comentario.atualizado_em))}</span>
+                   </span>
+                   <button type="button" data-comentar="${escaparHtml(item.host || "")}">Editar</button>`
+                : `<span class="sem-comentario">sem comentário</span>
+                   <button type="button" data-comentar="${escaparHtml(item.host || "")}">💬 Comentar</button>`;
         return `
         <div class="equipamento-offline">
             <div class="identificacao" title="${escaparHtml(item.unidade || "")} · ${escaparHtml(item.equipamento || "")} ${escaparHtml(item.host || "")}">
                 ${identificacao}
                 <span class="desde">desde ${escaparHtml(formatarDataCurta(item.offline_desde))}${item.offline_desde_estimado ? "*" : ""}</span>
             </div>
+            <div class="comentario-area">${areaComentario}</div>
             <div class="tempo-offline">
                 <span class="duracao">${escaparHtml(formatarDuracao(duracaoSegundos(item)))}</span>
                 <button type="button" data-monitorar="${escaparHtml(item.host || "")}" title="Monitorar ping deste host">ping</button>
@@ -245,9 +267,65 @@ async function monitorarPingOffline(host) {
     }
 }
 
-document.getElementById("listaOffline").addEventListener("click", evento => {
-    const botao = evento.target.closest("[data-monitorar]");
-    if (botao) monitorarPingOffline(botao.dataset.monitorar);
+async function salvarComentario(host, texto, autor) {
+    const item = (dadosOffline?.equipamentos || []).find(x => x.host === host);
+    const resposta = await fetch("/api/offline/comentario", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ host, texto, autor, offline_desde: item?.offline_desde || null }),
+    });
+    if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    const dados = await resposta.json();
+    if (item) item.comentario = dados.comentario;
+    if (autor) localStorage.setItem("nomeComentario", autor);
+    editandoComentarioHost = null;
+    renderizarOffline();
+}
+
+document.getElementById("listaOffline").addEventListener("click", async evento => {
+    const botaoPing = evento.target.closest("[data-monitorar]");
+    if (botaoPing) return monitorarPingOffline(botaoPing.dataset.monitorar);
+
+    const botaoComentar = evento.target.closest("[data-comentar]");
+    if (botaoComentar) {
+        editandoComentarioHost = botaoComentar.dataset.comentar;
+        renderizarOffline();
+        document.querySelector('.comentario-editor input[name="texto"]')?.focus();
+        return;
+    }
+    if (evento.target.closest("[data-cancelar-comentario]")) {
+        editandoComentarioHost = null;
+        renderizarOffline();
+        return;
+    }
+    const botaoSalvar = evento.target.closest("[data-salvar-comentario]");
+    const botaoRemover = evento.target.closest("[data-remover-comentario]");
+    if (botaoSalvar || botaoRemover) {
+        const editor = evento.target.closest(".comentario-editor");
+        const host = (botaoSalvar || botaoRemover).dataset.salvarComentario
+            || (botaoSalvar || botaoRemover).dataset.removerComentario;
+        try {
+            await salvarComentario(
+                host,
+                botaoRemover ? "" : editor.querySelector('input[name="texto"]').value.trim(),
+                editor.querySelector('input[name="autor"]').value.trim(),
+            );
+        } catch (erro) {
+            console.error(erro);
+            alert("Erro ao salvar o comentário. Tente de novo.");
+        }
+    }
+});
+
+document.getElementById("listaOffline").addEventListener("keydown", evento => {
+    if (evento.key === "Enter" && evento.target.matches('.comentario-editor input')) {
+        evento.preventDefault();
+        document.querySelector("[data-salvar-comentario]")?.click();
+    }
+    if (evento.key === "Escape" && editandoComentarioHost) {
+        editandoComentarioHost = null;
+        renderizarOffline();
+    }
 });
 
 for (const id of ["buscaOffline", "filtroEstado", "filtroTempo", "ordenacao"]) {
@@ -277,7 +355,7 @@ for (const evento of ["wheel", "touchstart", "keydown"]) {
 }
 setInterval(() => {
     const caixa = document.getElementById("rolagemAuto");
-    if (!caixa?.checked || document.hidden || Date.now() < rolagemPausadaAte) return;
+    if (!caixa?.checked || document.hidden || editandoComentarioHost || Date.now() < rolagemPausadaAte) return;
     const maximo = document.documentElement.scrollHeight - window.innerHeight;
     if (maximo <= 0) return;
     if (window.scrollY >= maximo - 2) {

@@ -167,7 +167,17 @@ def campos_de_tempo(host, online, agora_str):
 def testar(ativo):
     host = ativo.get("host")
 
-    PRECISION_COUNT = 2
+    # Tentativas antes de marcar offline. Quem responde no primeiro ping
+    # encerra na hora; as tentativas extras so acontecem para quem falhou,
+    # espacadas para uma perda momentanea de pacote nao virar falso
+    # offline (caso real: roteador online apareceu na lista). Qualquer
+    # resposta nas tentativas conta como online. Ajustavel sem mexer no
+    # codigo: MONITOR_PING_TENTATIVAS (padrao 4, entre 1 e 10).
+    try:
+        PRECISION_COUNT = int(os.environ.get("MONITOR_PING_TENTATIVAS", "4"))
+    except ValueError:
+        PRECISION_COUNT = 4
+    PRECISION_COUNT = max(1, min(10, PRECISION_COUNT))
     try:
         def run_ping_once():
 
@@ -228,14 +238,16 @@ def testar(ativo):
             if ping_respondeu(saida, resultado.returncode):
                 successes += 1
                 success_flag = True
-                # Ja respondeu: nao precisa do segundo ping. Ele fica
-                # apenas para confirmar uma falha e evitar falso offline.
+                # Ja respondeu: nao precisa das outras tentativas. Elas
+                # ficam apenas para confirmar uma falha e evitar falso
+                # offline por perda momentanea de pacote.
                 break
 
 
-            # small pause between attempts to avoid bursts
+            # Pausa entre tentativas: espalha as verificacoes no tempo
+            # para nao cair todas no mesmo instante de perda.
             if i < PRECISION_COUNT - 1:
-                time.sleep(0.08)
+                time.sleep(0.5)
 
         # decide by majority
         needed = (PRECISION_COUNT // 2) + 1
