@@ -60,6 +60,35 @@ def _ler_json(caminho, padrao):
         return padrao
 
 
+# Comentários da equipe por equipamento offline ("já sendo tratado",
+# "problema é X"), visíveis nas TVs e para quem abrir a página. Ficam em
+# data/comentarios.json, amarrados ao episódio de queda (offline_desde):
+# se o equipamento voltar e cair de novo depois, o comentário antigo não
+# reaparece na queda nova.
+COMENTARIOS_PATH = BASE_DIR / "data" / "comentarios.json"
+_comentarios_lock = threading.Lock()
+
+
+def _carregar_comentarios():
+    dados = _ler_json(COMENTARIOS_PATH, {})
+    return dados if isinstance(dados, dict) else {}
+
+
+def _salvar_comentarios(comentarios):
+    COMENTARIOS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    temporario = COMENTARIOS_PATH.with_suffix(".json.tmp")
+    temporario.write_text(
+        json.dumps(comentarios, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    for tentativa in range(5):
+        try:
+            os.replace(temporario, COMENTARIOS_PATH)
+            return
+        except PermissionError:
+            if tentativa == 4:
+                raise
+            time.sleep(0.1)
+
 @app.route("/api/offline")
 def api_offline():
     """Somente equipamentos offline, ja ordenados pelo maior tempo fora.
@@ -93,6 +122,7 @@ def api_offline():
             offline_desde_eventos.pop(host, None)
 
     agora = datetime.now()
+    comentarios = _carregar_comentarios()
     equipamentos = []
     ultima_atualizacao = None
 
@@ -132,6 +162,11 @@ def api_offline():
             "duracao_segundos": max(0, int((agora - desde_dt).total_seconds())) if desde_dt else None,
             "ultimo_online_em": item.get("ultimo_online_em"),
             "ultima_verificacao": item.get("ultima_verificacao"),
+            "comentario": (
+                comentarios.get(item.get("host"))
+                if comentarios.get(item.get("host"), {}).get("offline_desde") in (None, offline_desde)
+                else None
+            ),
         })
 
     equipamentos.sort(key=lambda x: (
@@ -153,6 +188,45 @@ def api_offline():
     resposta.headers["Cache-Control"] = "no-store"
     return resposta
 
+
+@app.route("/api/offline/comentario", methods=["POST"])
+def api_offline_comentario():
+    """Salva ou remove (texto vazio) o comentário de um equipamento offline."""
+    dados = request.get_json(silent=True) or {}
+    host = str(dados.get("host") or "").strip()
+    texto = str(dados.get("texto") or "").strip()[:300]
+    autor = str(dados.get("autor") or "").strip()[:40]
+    offline_desde = dados.get("offline_desde")
+
+    if not host:
+        return jsonify({"erro": "host_obrigatorio"}), 400
+
+    # Só aceita comentário para equipamento conhecido e offline agora,
+    # para não acumular lixo de host digitado errado.
+    resultados = _ler_json(BASE_DIR / "data" / "resultado_ping.json", [])
+    conhecido = any(
+        item.get("host") == host and item.get("status") == "OFFLINE"
+        for item in resultados if isinstance(resultados, list)
+    )
+    if not conhecido:
+        return jsonify({"erro": "equipamento_nao_offline"}), 404
+
+    with _comentarios_lock:
+        comentarios = _carregar_comentarios()
+        if texto:
+            comentarios[host] = {
+                "texto": texto,
+                "autor": autor,
+                "atualizado_em": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+                "offline_desde": offline_desde,
+            }
+        else:
+            comentarios.pop(host, None)
+        _salvar_comentarios(comentarios)
+
+    resposta = jsonify({"ok": True, "host": host, "comentario": comentarios.get(host)})
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
 
 @app.route("/data/<path:arquivo>")
 def data(arquivo):

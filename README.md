@@ -7,10 +7,12 @@ online ou offline e mostrando o ping dos mesmos. A branch de produção é a
 ## Páginas
 
 - `/` — painel geral, por estado e unidade
-- `/offline` — somente equipamentos offline, em duas colunas com fonte
-  grande para a TV da sala. Para as duas TVs: `/offline?tipo=SW`
-  (switches) e `/offline?tipo=RA` (roteadores); a lista rola sozinha
-  quando não cabe na tela.
+- `/offline` — somente equipamentos offline, em uma coluna com fonte
+  grande para a TV da sala, com comentário da equipe por equipamento
+  (ex.: quem está tratando e qual é o problema), visível para todos.
+  Para as duas TVs: `/offline?tipo=SW` (switches) e
+  `/offline?tipo=RA` (roteadores); a lista rola sozinha quando não
+  cabe na tela.
 - `/circuitos` — circuitos
 - `/circuitos-criticos` — circuitos degradados/indisponíveis
 - `/monitor` — ping detalhado de um host
@@ -35,6 +37,7 @@ Ao subir, a API já inicia em segundo plano o ciclo de ping dos equipamentos
 | `MONITOR_HOST` | `10.68.14.22` | IP em que a API escuta |
 | `MONITOR_PORT` | `5000` | Porta da API |
 | `MONITOR_PING_INTERVALO_SEGUNDOS` | `60` | Espera entre o fim de um ciclo de ping dos equipamentos e o início do próximo (mínimo 15) |
+| `MONITOR_PING_TENTATIVAS` | `4` | Tentativas de ping antes de marcar offline (1 a 10); quem responde na primeira encerra, as extras só confirmam falha e evitam falso offline por perda momentânea |
 | `MONITOR_PING_WORKERS` | `30` | Pings de equipamentos em paralelo por ciclo (máximo 200); subir com cautela, observando CPU e DNS do mini PC |
 
 Exemplo:
