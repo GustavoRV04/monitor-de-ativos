@@ -195,27 +195,27 @@ function renderizarOffline() {
     lista.innerHTML = gruposOrdenados.map(grupo => `
         <article class="unidade-offline">
             <header>
-                <div>
-                    <h2>${escaparHtml(grupo.unidade || "Sem unidade")}</h2>
-                    <span class="estado">${escaparHtml(grupo.estado || "")}</span>
-                </div>
-                <span class="badge-offline">🔴 ${grupo.itens.length} offline</span>
+                <h2>${escaparHtml(grupo.unidade || "Sem unidade")} <span class="estado">${escaparHtml(grupo.estado || "")}</span></h2>
+                <span class="badge-offline">🔴 ${grupo.itens.length}</span>
             </header>
-            ${grupo.itens.map(item => `
+            ${grupo.itens.map(item => {
+                // Equipamento e host costumam ser o mesmo nome: mostrar uma vez.
+                const mesmoNome = normalizar(item.equipamento) === normalizar(item.host);
+                const identificacao = mesmoNome
+                    ? `<span class="nome">${escaparHtml(item.equipamento || item.host || "Equipamento")}</span>`
+                    : `<span class="nome">${escaparHtml(item.equipamento || "Equipamento")}</span> <span class="host">${escaparHtml(item.host || "")}</span>`;
+                return `
                 <div class="equipamento-offline">
-                    <div>
-                        <div class="nome">${escaparHtml(item.equipamento || "Equipamento")}</div>
-                        <div class="host">${escaparHtml(item.host || "")}</div>
-                        <div class="desde">
-                            Offline desde ${escaparHtml(formatarDataCurta(item.offline_desde))}${item.offline_desde_estimado ? " (primeira detecção registrada)" : ""}
-                        </div>
+                    <div class="identificacao" title="${escaparHtml(item.equipamento || "")} ${escaparHtml(item.host || "")}">
+                        ${identificacao}
+                        <span class="desde">desde ${escaparHtml(formatarDataCurta(item.offline_desde))}${item.offline_desde_estimado ? "*" : ""}</span>
                     </div>
                     <div class="tempo-offline">
-                        <div class="duracao">${escaparHtml(formatarDuracao(duracaoSegundos(item)))}</div>
-                        <button type="button" data-monitorar="${escaparHtml(item.host || "")}">Monitorar ping</button>
+                        <span class="duracao">${escaparHtml(formatarDuracao(duracaoSegundos(item)))}</span>
+                        <button type="button" data-monitorar="${escaparHtml(item.host || "")}" title="Monitorar ping deste host">ping</button>
                     </div>
-                </div>
-            `).join("")}
+                </div>`;
+            }).join("")}
         </article>
     `).join("");
 }
@@ -244,6 +244,14 @@ for (const id of ["buscaOffline", "filtroEstado", "filtroTempo", "ordenacao"]) {
 }
 
 document.getElementById("atualizarAgora").addEventListener("click", carregarOffline);
+
+document.getElementById("telaCheia").addEventListener("click", () => {
+    if (document.fullscreenElement) {
+        document.exitFullscreen();
+    } else {
+        document.documentElement.requestFullscreen().catch(() => {});
+    }
+});
 
 carregarOffline();
 

@@ -21,50 +21,20 @@
         <a href="/offline" class="active">🔴 Offline</a>
         <a href="/circuitos">🌐 Circuitos</a>
     </nav>
+    <div class="offline-resumo" title="Resumo dos equipamentos offline">
+        <span><strong id="totalOffline">–</strong> offline</span>
+        <span><strong id="unidadesAfetadas">–</strong> unidades</span>
+        <span>maior tempo <strong id="maiorTempo">–</strong> <small id="maiorTempoDetalhe"></small></span>
+        <span>verificado <strong id="ultimaVerificacao">–</strong> <small id="idadeDados"></small></span>
+    </div>
+    <button id="telaCheia" class="btn" type="button" title="Tela cheia (TV)">⛶ TV</button>
     <button id="themeToggle" class="theme-toggle" onclick="alternarTema()" title="Alternar tema">🌙</button>
 </header>
 
 <main class="offline-main">
 
-    <div class="offline-title-row">
-        <div>
-            <h1>Equipamentos offline</h1>
-            <p>Somente as unidades que precisam de apoio, agrupadas e ordenadas pelo maior tempo fora.</p>
-        </div>
-        <div class="offline-refresh">
-            <span id="atualizadoEm">Carregando…</span>
-            <label>
-                <input type="checkbox" id="autoAtualizar" checked>
-                Atualizar a cada 30s
-            </label>
-            <button id="atualizarAgora" class="btn btn-primary" type="button">Atualizar agora</button>
-        </div>
-    </div>
-
-    <div id="avisoDados" class="aviso-dados" hidden></div>
-
-    <section class="cards offline-cards">
-        <div class="card card-offline">
-            <h3>Equipamentos offline</h3>
-            <div id="totalOffline">–</div>
-        </div>
-        <div class="card">
-            <h3>Unidades afetadas</h3>
-            <div id="unidadesAfetadas">–</div>
-        </div>
-        <div class="card">
-            <h3>Há mais tempo offline</h3>
-            <div id="maiorTempo">–</div>
-            <small id="maiorTempoDetalhe"></small>
-        </div>
-        <div class="card">
-            <h3>Última verificação</h3>
-            <div id="ultimaVerificacao">–</div>
-            <small id="idadeDados"></small>
-        </div>
-    </section>
-
-    <section class="offline-filtros">
+    <div class="offline-toolbar">
+        <h1>Equipamentos offline</h1>
         <input id="buscaOffline" type="search" placeholder="Buscar unidade, equipamento ou host…">
         <select id="filtroEstado">
             <option value="">Todos os estados</option>
@@ -80,9 +50,16 @@
             <option value="queda-recente">Queda mais recente primeiro</option>
             <option value="unidade">Unidade (A–Z)</option>
         </select>
-    </section>
+        <label class="auto-atualizar">
+            <input type="checkbox" id="autoAtualizar" checked>
+            30s
+        </label>
+        <button id="atualizarAgora" class="btn btn-primary" type="button">Atualizar</button>
+        <span id="atualizadoEm" class="atualizado-em">Carregando…</span>
+        <span id="resumoFiltro" class="resumo-filtro"></span>
+    </div>
 
-    <p id="resumoFiltro" class="resumo-filtro"></p>
+    <div id="avisoDados" class="aviso-dados" hidden></div>
 
     <section id="listaOffline" class="lista-offline">
         <div class="estado-vazio">Carregando equipamentos offline…</div>
