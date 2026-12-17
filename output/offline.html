@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Equipamentos Offline — Ping Monitor</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/assets/css/design-system.css">
+    <link rel="stylesheet" href="/assets/css/offline.css">
+</head>
+
+<body>
+
+<header class="offline-topbar">
+    <div class="offline-brand">PING MONITOR</div>
+    <nav class="offline-nav">
+        <a href="/">Painel</a>
+        <a href="/offline" class="active">🔴 Offline</a>
+        <a href="/circuitos">🌐 Circuitos</a>
+    </nav>
+    <button id="themeToggle" class="theme-toggle" onclick="alternarTema()" title="Alternar tema">🌙</button>
+</header>
+
+<main class="offline-main">
+
+    <div class="offline-title-row">
+        <div>
+            <h1>Equipamentos offline</h1>
+            <p>Somente as unidades que precisam de apoio, agrupadas e ordenadas pelo maior tempo fora.</p>
+        </div>
+        <div class="offline-refresh">
+            <span id="atualizadoEm">Carregando…</span>
+            <label>
+                <input type="checkbox" id="autoAtualizar" checked>
+                Atualizar a cada 30s
+            </label>
+            <button id="atualizarAgora" class="btn btn-primary" type="button">Atualizar agora</button>
+        </div>
+    </div>
+
+    <div id="avisoDados" class="aviso-dados" hidden></div>
+
+    <section class="cards offline-cards">
+        <div class="card card-offline">
+            <h3>Equipamentos offline</h3>
+            <div id="totalOffline">–</div>
+        </div>
+        <div class="card">
+            <h3>Unidades afetadas</h3>
+            <div id="unidadesAfetadas">–</div>
+        </div>
+        <div class="card">
+            <h3>Há mais tempo offline</h3>
+            <div id="maiorTempo">–</div>
+            <small id="maiorTempoDetalhe"></small>
+        </div>
+        <div class="card">
+            <h3>Última verificação</h3>
+            <div id="ultimaVerificacao">–</div>
+            <small id="idadeDados"></small>
+        </div>
+    </section>
+
+    <section class="offline-filtros">
+        <input id="buscaOffline" type="search" placeholder="Buscar unidade, equipamento ou host…">
+        <select id="filtroEstado">
+            <option value="">Todos os estados</option>
+        </select>
+        <select id="filtroTempo">
+            <option value="0">Qualquer tempo offline</option>
+            <option value="3600">Há mais de 1 hora</option>
+            <option value="14400">Há mais de 4 horas</option>
+            <option value="86400">Há mais de 24 horas</option>
+        </select>
+        <select id="ordenacao">
+            <option value="maior-tempo">Maior tempo offline primeiro</option>
+            <option value="queda-recente">Queda mais recente primeiro</option>
+            <option value="unidade">Unidade (A–Z)</option>
+        </select>
+    </section>
+
+    <p id="resumoFiltro" class="resumo-filtro"></p>
+
+    <section id="listaOffline" class="lista-offline">
+        <div class="estado-vazio">Carregando equipamentos offline…</div>
+    </section>
+
+</main>
+
+<script src="/assets/js/components.js"></script>
+<script src="/assets/js/offline.js"></script>
+
+</body>
+</html>

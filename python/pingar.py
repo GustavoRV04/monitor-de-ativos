@@ -3,6 +3,8 @@ import re
 import subprocess
 import socket
 import time
+import os
+import tempfile
 
 from pathlib import Path
 from datetime import datetime
@@ -78,6 +80,77 @@ mapa_anterior = {
 }
 
 
+def escrever_json_atomico(caminho, dados):
+    """Escreve sem deixar a API/pagina ler um JSON pela metade."""
+    caminho = Path(caminho)
+    fd, temporario = tempfile.mkstemp(
+        dir=str(caminho.parent),
+        prefix=f".{caminho.name}.",
+        suffix=".tmp",
+    )
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(dados, f, indent=4, ensure_ascii=False)
+        os.replace(temporario, caminho)
+    except Exception:
+        try:
+            os.unlink(temporario)
+        except Exception:
+            pass
+        raise
+
+
+# Recupera o inicio da queda dos eventos ja registrados. Isso evita que,
+# na primeira execucao apos esta adaptacao, todos os equipamentos que ja
+# estavam offline passem a contar o tempo do zero.
+offline_desde_eventos = {}
+
+if ARQ_EVENTOS.exists():
+    try:
+        with open(ARQ_EVENTOS, "r", encoding="utf-8") as f:
+            for evento in json.load(f):
+                host_evento = evento.get("host")
+                if not host_evento:
+                    continue
+                if evento.get("status_novo") == "OFFLINE" and evento.get("hora"):
+                    offline_desde_eventos[host_evento] = evento["hora"]
+                elif evento.get("status_novo") == "ONLINE":
+                    offline_desde_eventos.pop(host_evento, None)
+    except Exception:
+        offline_desde_eventos = {}
+
+
+def campos_de_tempo(host, online, agora_str):
+    """Mantem desde quando o equipamento esta offline entre ciclos.
+
+    O instante guardado e o da primeira deteccao da queda (a precisao e a
+    do ciclo de ping), nao necessariamente o segundo exato em que caiu.
+    """
+    anterior = mapa_anterior.get(host) or {}
+
+    if online:
+        return {
+            "offline_desde": None,
+            "ultimo_online_em": agora_str,
+        }
+
+    if anterior.get("status") == "OFFLINE" and anterior.get("offline_desde"):
+        offline_desde = anterior["offline_desde"]
+    elif anterior.get("status") == "OFFLINE" and host in offline_desde_eventos:
+        offline_desde = offline_desde_eventos[host]
+    else:
+        offline_desde = agora_str
+
+    ultimo_online_em = anterior.get("ultimo_online_em")
+    if not ultimo_online_em and anterior.get("status") == "ONLINE":
+        ultimo_online_em = anterior.get("ultima_verificacao")
+
+    return {
+        "offline_desde": offline_desde,
+        "ultimo_online_em": ultimo_online_em,
+    }
+
+
 
 
 def testar(ativo):
@@ -90,10 +163,10 @@ def testar(ativo):
             try:
 
                 return subprocess.run(
-                    ["ping", "-c", "1", host],
+                    ["ping", "-c", "1", "-W", "2", host],
                     capture_output=True,
                     text=True,
-                    timeout=2
+                    timeout=3
                 )
 
             except subprocess.TimeoutExpired:
@@ -105,18 +178,16 @@ def testar(ativo):
             return PingTimeout()
 
         successes = 0
+        tentativas = 0
         latencias = []
         ttls = []
         success_flag = False
 
         for i in range(PRECISION_COUNT):
+            tentativas += 1
             resultado = run_ping_once()
             saida = resultado.stdout or ""
             out_l = saida.lower()
-            print(
-                f"{host} | rc={resultado.returncode}"
-            )
-
             # heuristics for success / timeout (supports PT-BR and EN)
             timeout_msgs = [
                 r"request timed out",
@@ -147,6 +218,9 @@ def testar(ativo):
             if resultado.returncode == 0:
                 successes += 1
                 success_flag = True
+                # Ja respondeu: nao precisa do segundo ping. Ele fica
+                # apenas para confirmar uma falha e evitar falso offline.
+                break
 
 
             # small pause between attempts to avoid bursts
@@ -179,7 +253,7 @@ def testar(ativo):
         
         elif latencia and latencia > 150: saude = "WARNING"
         
-        elif (((PRECISION_COUNT - successes)/ PRECISION_COUNT) * 100) > 10: saude = "WARNING"
+        elif tentativas and (((tentativas - successes) / tentativas) * 100) > 10: saude = "WARNING"
 
         if ttls:
             ttl = ttls[0]
@@ -198,6 +272,10 @@ def testar(ativo):
         historico = historico[-30:]
 
         historicos[host] = historico
+
+        agora_str = datetime.now().strftime(
+            "%d/%m/%Y %H:%M:%S"
+        )
 
         return {
 
@@ -244,8 +322,8 @@ def testar(ativo):
         "perda":
             round(
                 (
-                    (PRECISION_COUNT - successes)
-                    / PRECISION_COUNT
+                    (tentativas - successes)
+                    / tentativas
                 ) * 100,
                 2
             ),
@@ -257,10 +335,9 @@ def testar(ativo):
                 else "unknown"
             ),
 
-        "ultima_verificacao":
-            datetime.now().strftime(
-                "%d/%m/%Y %H:%M:%S"
-            )
+        "ultima_verificacao": agora_str,
+
+        **campos_de_tempo(host, online, agora_str)
 
 }
     except Exception as erro:
@@ -269,6 +346,7 @@ def testar(ativo):
             f"ERRO HOST {host}: {erro}"
         )
 
+        agora_str = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
         return {
             "equipamento": ativo.get("equipamento"),
             "host": host,
@@ -278,15 +356,24 @@ def testar(ativo):
             "latencia": None,
             "ttl": None,
             "via": "error",
-            "ultima_verificacao":
-                datetime.now().strftime(
-                    "%d/%m/%Y %H:%M:%S"
-                )
+            "ultima_verificacao": agora_str,
+            **campos_de_tempo(host, False, agora_str)
     }
 
 
+# Paralelismo do ciclo de status. O padrao mantem os 30 de antes; no mini
+# PC da para testar valores maiores (ex.: 60) sem mexer no codigo, de olho
+# em CPU e no DNS, ja que os hosts sao FQDNs resolvidos a cada ping.
+try:
+    WORKERS = int(os.environ.get("MONITOR_PING_WORKERS", "30"))
+except ValueError:
+    WORKERS = 30
+WORKERS = max(1, min(WORKERS, 200))
+
+inicio_ciclo = time.time()
+
 with ThreadPoolExecutor(
-    max_workers=30
+    max_workers=WORKERS
 ) as executor:
 
     resultados = list(
@@ -364,25 +451,9 @@ for atual in resultados:
     })
 
 
-with open(
-    BASE_DIR / "data" / "resultado_ping.json",
-    "w",
-    encoding="utf-8"
-) as f:
-    json.dump(resultados, f, indent=4, ensure_ascii=False)
+escrever_json_atomico(ARQ_RESULTADO, resultados)
 
-with open(
-    ARQ_HISTORICO,
-    "w",
-    encoding="utf-8"
-) as f:
-
-    json.dump(
-        historicos,
-        f,
-        indent=4,
-        ensure_ascii=False
-    )
+escrever_json_atomico(ARQ_HISTORICO, historicos)
 
 eventos_existentes = []
 
@@ -412,18 +483,7 @@ eventos_existentes = (
 )
 
 
-with open(
-    ARQ_EVENTOS,
-    "w",
-    encoding="utf-8"
-) as f:
-
-    json.dump(
-        eventos_existentes,
-        f,
-        indent=4,
-        ensure_ascii=False
-    )
+escrever_json_atomico(ARQ_EVENTOS, eventos_existentes)
 
 # cleanup temp files left in data folder
 try:
@@ -466,5 +526,13 @@ offline = len(
 print()
 print("ONLINE :", online)
 print("OFFLINE:", offline)
+print(
+    "Ciclo de ping:",
+    round(time.time() - inicio_ciclo, 1),
+    "s | workers:",
+    WORKERS,
+    "| ativos:",
+    len(resultados)
+)
 print()
 print("resultado_ping.json atualizado")

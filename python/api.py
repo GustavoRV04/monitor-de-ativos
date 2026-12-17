@@ -1,8 +1,11 @@
 from flask import Flask, send_from_directory, request, jsonify
 from flask_cors import CORS
 
+import json
+import os
 import subprocess
 import sys
+from datetime import datetime
 import time
 import threading
 from pathlib import Path
@@ -27,6 +30,119 @@ def design():
 @app.route("/monitor")
 def monitor():
     return send_from_directory(str(BASE_DIR / "output"), "monitor.html")
+
+
+@app.route("/offline")
+@app.route("/equipamentos-offline")
+def offline():
+    return send_from_directory(str(BASE_DIR / "output"), "offline.html")
+
+
+def _parse_data(valor):
+    if not valor:
+        return None
+    for formato in ("%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M"):
+        try:
+            return datetime.strptime(str(valor), formato)
+        except ValueError:
+            pass
+    try:
+        return datetime.fromisoformat(str(valor).replace("Z", "+00:00")).replace(tzinfo=None)
+    except ValueError:
+        return None
+
+
+def _ler_json(caminho, padrao):
+    try:
+        with open(caminho, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return padrao
+
+
+@app.route("/api/offline")
+def api_offline():
+    """Somente equipamentos offline, ja ordenados pelo maior tempo fora.
+
+    A pagina nao precisa baixar o resultado_ping.json inteiro (que traz o
+    historico de latencia de todos os ativos) a cada atualizacao.
+    """
+    resultados = _ler_json(BASE_DIR / "data" / "resultado_ping.json", None)
+    if not isinstance(resultados, list):
+        resposta = jsonify({
+            "erro": "resultado_ping_indisponivel",
+            "mensagem": "Ainda nao ha resultado de ping disponivel.",
+            "equipamentos": [],
+            "total_offline": 0,
+            "total_ativos": 0,
+            "unidades_afetadas": 0,
+        })
+        resposta.headers["Cache-Control"] = "no-store"
+        return resposta, 503
+
+    # Para dados gerados antes do campo offline_desde existir, o evento de
+    # queda mais recente e a melhor referencia disponivel.
+    offline_desde_eventos = {}
+    for evento in _ler_json(BASE_DIR / "data" / "eventos.json", []):
+        host = evento.get("host")
+        if not host:
+            continue
+        if evento.get("status_novo") == "OFFLINE" and evento.get("hora"):
+            offline_desde_eventos[host] = evento["hora"]
+        elif evento.get("status_novo") == "ONLINE":
+            offline_desde_eventos.pop(host, None)
+
+    agora = datetime.now()
+    equipamentos = []
+    ultima_atualizacao = None
+
+    for item in resultados:
+        verificado_em = _parse_data(item.get("ultima_verificacao"))
+        if verificado_em and (ultima_atualizacao is None or verificado_em > ultima_atualizacao):
+            ultima_atualizacao = verificado_em
+
+        if item.get("status") != "OFFLINE":
+            continue
+
+        offline_desde = item.get("offline_desde") or offline_desde_eventos.get(item.get("host"))
+        estimado = False
+        if not offline_desde:
+            # Sem historico da queda: so sabemos que ja estava offline na
+            # ultima verificacao. A pagina sinaliza isso como estimativa.
+            offline_desde = item.get("ultima_verificacao")
+            estimado = True
+
+        desde_dt = _parse_data(offline_desde)
+        equipamentos.append({
+            "equipamento": item.get("equipamento"),
+            "host": item.get("host"),
+            "estado": item.get("estado"),
+            "unidade": item.get("unidade"),
+            "offline_desde": offline_desde,
+            "offline_desde_estimado": estimado,
+            "duracao_segundos": max(0, int((agora - desde_dt).total_seconds())) if desde_dt else None,
+            "ultimo_online_em": item.get("ultimo_online_em"),
+            "ultima_verificacao": item.get("ultima_verificacao"),
+        })
+
+    equipamentos.sort(key=lambda x: (
+        -(x["duracao_segundos"] or 0),
+        str(x.get("estado") or ""),
+        str(x.get("unidade") or ""),
+        str(x.get("equipamento") or ""),
+    ))
+
+    resposta = jsonify({
+        "gerado_em": agora.strftime("%d/%m/%Y %H:%M:%S"),
+        "ultima_atualizacao": ultima_atualizacao.strftime("%d/%m/%Y %H:%M:%S") if ultima_atualizacao else None,
+        "idade_dados_segundos": max(0, int((agora - ultima_atualizacao).total_seconds())) if ultima_atualizacao else None,
+        "total_ativos": len(resultados),
+        "total_offline": len(equipamentos),
+        "unidades_afetadas": len({(x.get("estado"), x.get("unidade")) for x in equipamentos}),
+        "equipamentos": equipamentos,
+    })
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
 
 
 @app.route("/data/<path:arquivo>")
@@ -645,7 +761,8 @@ def atualizador_inventario():
                         "python" /
                         "pingar.py"
                     )
-                ]
+                ],
+                timeout=900
             )
 
 
@@ -653,7 +770,14 @@ def atualizador_inventario():
 
             print(e)
 
-        time.sleep(300)
+        # Intervalo entre o fim de um ciclo e o inicio do proximo.
+        # Padrao de 60s para a pagina de offline ficar perto do tempo
+        # real; ajuste no mini PC com MONITOR_PING_INTERVALO_SEGUNDOS.
+        try:
+            intervalo = int(os.environ.get("MONITOR_PING_INTERVALO_SEGUNDOS", "60"))
+        except ValueError:
+            intervalo = 60
+        time.sleep(max(15, intervalo))
 
 if __name__ == "__main__":
 
@@ -668,8 +792,9 @@ if __name__ == "__main__":
     ).start()
 
     app.run(
-        host="10.68.14.22",
-        port=5000
+        host=os.environ.get("MONITOR_HOST", "10.68.14.22"),
+        port=int(os.environ.get("MONITOR_PORT", "5000")),
+        threaded=True
     )
 
 
