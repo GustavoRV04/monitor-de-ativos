@@ -249,3 +249,41 @@ body.dark-mode .aviso-dados { background: #33270f; color: #f5c26b; }
 @media (max-width: 900px) {
     .offline-resumo { order: 3; flex-basis: 100%; }
 }
+
+.secao-excluidos {
+    margin-top: 18px;
+    padding: 12px 16px;
+    background: var(--surface-container-lowest);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    font-size: 15px;
+    color: var(--muted);
+}
+
+.secao-excluidos summary { cursor: pointer; font-weight: 700; color: var(--on-surface); }
+
+.excluido-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    padding: 8px 0;
+    border-top: 1px dotted var(--card-border);
+}
+
+.excluido-item .nome { font-weight: 700; color: var(--on-surface); }
+
+.excluido-item button {
+    border: 1px solid var(--card-border);
+    background: transparent;
+    color: var(--primary);
+    border-radius: 7px;
+    padding: 5px 11px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.tempo-offline button[data-excluir] { color: #b42318; }
+body.dark-mode .tempo-offline button[data-excluir] { color: #fda29b; }

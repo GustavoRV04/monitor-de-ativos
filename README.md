@@ -15,7 +15,10 @@ atualização/implantação no Linux está em `COMO-RODAR.txt`.
   (ex.: quem está tratando e qual é o problema), visível para todos.
   Para as duas TVs: `/offline?tipo=SW` (switches) e
   `/offline?tipo=RA` (roteadores); a lista rola sozinha quando não
-  cabe na tela.
+  cabe na tela. Equipamentos que já não existem podem ser excluídos
+  do monitoramento pelo botão **Excluir** da linha (com motivo e autor
+  registrados em `data/excluidos.json`); eles param de ser pingados e
+  podem ser restaurados na seção "Excluídos do monitoramento".
 - `/circuitos` — circuitos
 - `/circuitos-criticos` — circuitos degradados/indisponíveis
 - `/monitor` — ping detalhado de um host

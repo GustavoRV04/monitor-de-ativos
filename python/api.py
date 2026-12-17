@@ -76,20 +76,37 @@ def _carregar_comentarios():
     return dados if isinstance(dados, dict) else {}
 
 
-def _salvar_comentarios(comentarios):
-    COMENTARIOS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    temporario = COMENTARIOS_PATH.with_suffix(".json.tmp")
+def _salvar_json(caminho, dados):
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    temporario = caminho.with_suffix(".json.tmp")
     temporario.write_text(
-        json.dumps(comentarios, ensure_ascii=False, indent=2), encoding="utf-8"
+        json.dumps(dados, ensure_ascii=False, indent=2), encoding="utf-8"
     )
     for tentativa in range(5):
         try:
-            os.replace(temporario, COMENTARIOS_PATH)
+            os.replace(temporario, caminho)
             return
         except PermissionError:
             if tentativa == 4:
                 raise
             time.sleep(0.1)
+
+
+def _salvar_comentarios(comentarios):
+    _salvar_json(COMENTARIOS_PATH, comentarios)
+
+
+# Equipamentos excluídos do monitoramento pela equipe (ex.: já não
+# existem, inventário antigo). Ficam em data/excluidos.json, somem da
+# página na hora, o ciclo de ping para de verificá-los e podem ser
+# restaurados pela própria página se a exclusão foi engano.
+EXCLUIDOS_PATH = BASE_DIR / "data" / "excluidos.json"
+_excluidos_lock = threading.Lock()
+
+
+def _carregar_excluidos():
+    dados = _ler_json(EXCLUIDOS_PATH, {})
+    return dados if isinstance(dados, dict) else {}
 
 @app.route("/api/offline")
 def api_offline():
@@ -125,6 +142,7 @@ def api_offline():
 
     agora = datetime.now()
     comentarios = _carregar_comentarios()
+    excluidos = _carregar_excluidos()
     equipamentos = []
     ultima_atualizacao = None
 
@@ -132,6 +150,9 @@ def api_offline():
         verificado_em = _parse_data(item.get("ultima_verificacao"))
         if verificado_em and (ultima_atualizacao is None or verificado_em > ultima_atualizacao):
             ultima_atualizacao = verificado_em
+
+        if item.get("host") in excluidos:
+            continue
 
         if item.get("status") != "OFFLINE":
             continue
@@ -182,7 +203,12 @@ def api_offline():
         "gerado_em": agora.strftime("%d/%m/%Y %H:%M:%S"),
         "ultima_atualizacao": ultima_atualizacao.strftime("%d/%m/%Y %H:%M:%S") if ultima_atualizacao else None,
         "idade_dados_segundos": max(0, int((agora - ultima_atualizacao).total_seconds())) if ultima_atualizacao else None,
-        "total_ativos": len(resultados),
+        "total_ativos": len([x for x in resultados if x.get("host") not in excluidos]),
+        "excluidos": sorted(
+            ({"host": host, **(info if isinstance(info, dict) else {})}
+             for host, info in excluidos.items()),
+            key=lambda x: str(x.get("equipamento") or x.get("host") or ""),
+        ),
         "total_offline": len(equipamentos),
         "unidades_afetadas": len({(x.get("estado"), x.get("unidade")) for x in equipamentos}),
         "equipamentos": equipamentos,
@@ -227,6 +253,66 @@ def api_offline_comentario():
         _salvar_comentarios(comentarios)
 
     resposta = jsonify({"ok": True, "host": host, "comentario": comentarios.get(host)})
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
+
+@app.route("/api/offline/excluir", methods=["POST"])
+def api_offline_excluir():
+    """Exclui um equipamento do monitoramento (ex.: já não existe)."""
+    dados = request.get_json(silent=True) or {}
+    host = str(dados.get("host") or "").strip()
+    autor = str(dados.get("autor") or "").strip()[:40]
+    motivo = str(dados.get("motivo") or "").strip()[:200]
+    if not host:
+        return jsonify({"erro": "host_obrigatorio"}), 400
+
+    resultados = _ler_json(BASE_DIR / "data" / "resultado_ping.json", [])
+    item = next(
+        (x for x in resultados if isinstance(resultados, list) and x.get("host") == host),
+        None,
+    )
+    if not item:
+        return jsonify({"erro": "equipamento_desconhecido"}), 404
+
+    with _excluidos_lock:
+        excluidos = _carregar_excluidos()
+        excluidos[host] = {
+            "equipamento": item.get("equipamento"),
+            "tipo": item.get("tipo"),
+            "estado": item.get("estado"),
+            "unidade": item.get("unidade"),
+            "autor": autor,
+            "motivo": motivo,
+            "excluido_em": datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+        }
+        _salvar_json(EXCLUIDOS_PATH, excluidos)
+
+    # Comentário da queda atual não faz mais sentido.
+    with _comentarios_lock:
+        comentarios = _carregar_comentarios()
+        if comentarios.pop(host, None) is not None:
+            _salvar_comentarios(comentarios)
+
+    resposta = jsonify({"ok": True, "host": host, "excluido": excluidos[host]})
+    resposta.headers["Cache-Control"] = "no-store"
+    return resposta
+
+
+@app.route("/api/offline/restaurar", methods=["POST"])
+def api_offline_restaurar():
+    """Volta um equipamento excluído para o monitoramento."""
+    dados = request.get_json(silent=True) or {}
+    host = str(dados.get("host") or "").strip()
+    if not host:
+        return jsonify({"erro": "host_obrigatorio"}), 400
+
+    with _excluidos_lock:
+        excluidos = _carregar_excluidos()
+        removido = excluidos.pop(host, None)
+        if removido is not None:
+            _salvar_json(EXCLUIDOS_PATH, excluidos)
+
+    resposta = jsonify({"ok": True, "host": host, "restaurado": removido is not None})
     resposta.headers["Cache-Control"] = "no-store"
     return resposta
 

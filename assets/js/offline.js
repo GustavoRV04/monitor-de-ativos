@@ -191,6 +191,8 @@ function renderizarOffline() {
         ? `Mostrando ${filtrados.length} de ${todos.length} em ${unidadesFiltradas} unidade(s).`
         : "";
 
+    renderizarExcluidos();
+
     const lista = document.getElementById("listaOffline");
     if (editandoComentarioHost && document.querySelector(".comentario-editor")) return;
     if (!todos.length) {
@@ -247,11 +249,31 @@ function renderizarOffline() {
             <div class="tempo-offline">
                 <span class="duracao">${escaparHtml(formatarDuracao(duracaoSegundos(item)))}</span>
                 <button type="button" data-monitorar="${escaparHtml(item.host || "")}" title="Monitorar ping deste host">ping</button>
+                <button type="button" data-excluir="${escaparHtml(item.host || "")}" data-nome="${escaparHtml(item.equipamento || item.host || "")}" title="Excluir do monitoramento (equipamento que já não existe)">Excluir</button>
             </div>
         </div>`;
     }).join("");
     // Não perder a posição da rolagem automática a cada atualização.
     if (rolagemAntes > 0) window.scrollTo(0, rolagemAntes);
+}
+
+function renderizarExcluidos() {
+    const excluidos = dadosOffline?.excluidos || [];
+    const secao = document.getElementById("secaoExcluidos");
+    secao.hidden = !excluidos.length;
+    if (!excluidos.length) return;
+    document.getElementById("resumoExcluidos").textContent =
+        `Excluídos do monitoramento (${excluidos.length}) — clique para ver e restaurar`;
+    document.getElementById("listaExcluidos").innerHTML = excluidos.map(item => `
+        <div class="excluido-item">
+            <span><span class="nome">${escaparHtml(item.equipamento || item.host || "")}</span>
+                ${item.unidade ? `· ${escaparHtml(item.unidade)}` : ""}
+                ${item.motivo ? `· ${escaparHtml(item.motivo)}` : ""}
+                ${item.autor ? `· por ${escaparHtml(item.autor)}` : ""}
+                ${item.excluido_em ? `· ${escaparHtml(formatarDataCurta(item.excluido_em))}` : ""}
+            </span>
+            <button type="button" data-restaurar="${escaparHtml(item.host || "")}">Restaurar</button>
+        </div>`).join("");
 }
 
 async function monitorarPingOffline(host) {
@@ -286,6 +308,30 @@ document.getElementById("listaOffline").addEventListener("click", async evento =
     const botaoPing = evento.target.closest("[data-monitorar]");
     if (botaoPing) return monitorarPingOffline(botaoPing.dataset.monitorar);
 
+    const botaoExcluir = evento.target.closest("[data-excluir]");
+    if (botaoExcluir) {
+        const nome = botaoExcluir.dataset.nome;
+        if (!confirm(`Excluir ${nome} do monitoramento?\n\nEle some desta lista e para de ser verificado. Dá para restaurar depois na seção "Excluídos do monitoramento", no fim da página.`)) return;
+        const motivo = prompt("Motivo da exclusão (opcional):", "Equipamento não existe mais") || "";
+        try {
+            const resposta = await fetch("/api/offline/excluir", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    host: botaoExcluir.dataset.excluir,
+                    autor: localStorage.getItem("nomeComentario") || "",
+                    motivo,
+                }),
+            });
+            if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+            await carregarOffline();
+        } catch (erro) {
+            console.error(erro);
+            alert("Erro ao excluir o equipamento. Tente de novo.");
+        }
+        return;
+    }
+
     const botaoComentar = evento.target.closest("[data-comentar]");
     if (botaoComentar) {
         editandoComentarioHost = botaoComentar.dataset.comentar;
@@ -314,6 +360,23 @@ document.getElementById("listaOffline").addEventListener("click", async evento =
             console.error(erro);
             alert("Erro ao salvar o comentário. Tente de novo.");
         }
+    }
+});
+
+document.getElementById("secaoExcluidos").addEventListener("click", async evento => {
+    const botao = evento.target.closest("[data-restaurar]");
+    if (!botao) return;
+    try {
+        const resposta = await fetch("/api/offline/restaurar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ host: botao.dataset.restaurar }),
+        });
+        if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+        await carregarOffline();
+    } catch (erro) {
+        console.error(erro);
+        alert("Erro ao restaurar o equipamento. Tente de novo.");
     }
 });
 
