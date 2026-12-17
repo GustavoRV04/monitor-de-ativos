@@ -36,6 +36,21 @@ with open(
 ) as f:
     ativos = json.load(f)
 
+# Equipamentos excluidos pela equipe na pagina /offline (ex.: ja nao
+# existem) saem do ciclo: nao sao pingados nem aparecem nos resultados.
+try:
+    with open(BASE_DIR / "data" / "excluidos.json", "r", encoding="utf-8") as f:
+        _excluidos = json.load(f)
+    if not isinstance(_excluidos, dict):
+        _excluidos = {}
+except Exception:
+    _excluidos = {}
+
+if _excluidos:
+    _antes = len(ativos)
+    ativos = [a for a in ativos if a.get("host") not in _excluidos]
+    print(f"Excluidos do monitoramento: {_antes - len(ativos)} equipamento(s)")
+
 resultado_anterior = []
 
 if ARQ_RESULTADO.exists():
