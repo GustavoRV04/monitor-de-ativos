@@ -34,7 +34,12 @@
 <main class="offline-main">
 
     <div class="offline-toolbar">
-        <h1>Equipamentos offline</h1>
+        <h1 id="tituloOffline">Equipamentos offline</h1>
+        <nav class="filtro-tipo" title="Separar por tipo (uma TV para cada)">
+            <a href="/offline" data-tipo-link="">Todos</a>
+            <a href="/offline?tipo=SW" data-tipo-link="SW">Switches (SW)</a>
+            <a href="/offline?tipo=RA" data-tipo-link="RA">Roteadores (RA)</a>
+        </nav>
         <input id="buscaOffline" type="search" placeholder="Buscar unidade, equipamento ou host…">
         <select id="filtroEstado">
             <option value="">Todos os estados</option>
@@ -48,11 +53,15 @@
         <select id="ordenacao">
             <option value="maior-tempo">Maior tempo offline primeiro</option>
             <option value="queda-recente">Queda mais recente primeiro</option>
-            <option value="unidade">Unidade (A–Z)</option>
+            <option value="equipamento">Equipamento (A–Z)</option>
         </select>
         <label class="auto-atualizar">
             <input type="checkbox" id="autoAtualizar" checked>
             30s
+        </label>
+        <label class="auto-atualizar" title="Rola a lista sozinha quando não cabe na tela (TV)">
+            <input type="checkbox" id="rolagemAuto" checked>
+            Rolagem
         </label>
         <button id="atualizarAgora" class="btn btn-primary" type="button">Atualizar</button>
         <span id="atualizadoEm" class="atualizado-em">Carregando…</span>

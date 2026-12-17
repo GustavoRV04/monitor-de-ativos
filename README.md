@@ -7,8 +7,10 @@ online ou offline e mostrando o ping dos mesmos. A branch de produção é a
 ## Páginas
 
 - `/` — painel geral, por estado e unidade
-- `/offline` — somente equipamentos offline, agrupados por unidade e
-  ordenados pelo maior tempo fora (atualiza a cada 30 segundos)
+- `/offline` — somente equipamentos offline, em duas colunas com fonte
+  grande para a TV da sala. Para as duas TVs: `/offline?tipo=SW`
+  (switches) e `/offline?tipo=RA` (roteadores); a lista rola sozinha
+  quando não cabe na tela.
 - `/circuitos` — circuitos
 - `/circuitos-criticos` — circuitos degradados/indisponíveis
 - `/monitor` — ping detalhado de um host

@@ -113,8 +113,17 @@ def api_offline():
             estimado = True
 
         desde_dt = _parse_data(offline_desde)
+        # Tipo para separar switches (SW) e roteadores (RA) nas TVs.
+        # Dados antigos sem o campo: o padrao do nome identifica
+        # (conferido no inventario: SW=SWITCH, RA=ROTEADOR).
+        tipo = item.get("tipo")
+        if not tipo:
+            nome = str(item.get("equipamento") or item.get("host") or "").upper()
+            tipo = "SWITCH" if "SW" in nome else "ROTEADOR" if "RA" in nome else "OUTRO"
+
         equipamentos.append({
             "equipamento": item.get("equipamento"),
+            "tipo": tipo,
             "host": item.get("host"),
             "estado": item.get("estado"),
             "unidade": item.get("unidade"),
