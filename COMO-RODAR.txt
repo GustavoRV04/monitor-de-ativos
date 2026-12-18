@@ -1,70 +1,74 @@
-MONITOR DE ATIVOS - COMO ATUALIZAR E RODAR (Linux)
-==================================================
+MONITOR DE ATIVOS - COMO RODAR NO MINI PC LINUX
+===============================================
 
-Página nova: /offline (equipamentos offline e há quanto tempo).
-Supõe a pasta atual em ~/monitor-de-ativos e o zip em ~/Downloads.
-Se os caminhos forem outros, trocar nos comandos.
+A pasta nova já está extraída: monitor-de-ativos-Linux.
+Não precisa descompactar nada nem copiar código por cima da antiga.
+
+TODOS os comandos abaixo rodam de dentro da pasta nova, ou seja, a
+pasta que contém python/, output/, data/ e requirements.txt.
+NÃO entrar na pasta python/ para rodar.
 
 1) PARAR A VERSÃO ANTIGA
-   No terminal onde o sistema roda: Ctrl + C
-   Se não souber onde está rodando:  ss -tlnp | grep 5000
+   No terminal onde o sistema antigo está rodando: Ctrl + C
+   Se não souber onde ele está rodando, no terminal:
+     pkill -f "python/api.py"
+     ss -tlnp | grep 5000
+   O segundo comando não deve mostrar nada (porta 5000 livre).
 
-2) BACKUP E ATUALIZAÇÃO (mantém a pasta data/ atual)
-   cd ~/Downloads
-   unzip -o monitor-de-ativos-atualizacao-offline.zip
-   cp -a ~/monitor-de-ativos ~/monitor-de-ativos-backup-$(date +%F-%H%M)
-   cp -a monitor-de-ativos-atualizacao/. ~/monitor-de-ativos/
+2) COPIAR A PASTA NOVA PARA O MINI PC
+   Copiar a pasta monitor-de-ativos-Linux do FTP para a pasta
+   pessoal do mini PC (home). Não rodar direto de dentro do FTP.
 
-   O zip de atualização não tem data/, de propósito: inventário,
-   eventos e histórico do PC ficam intactos.
-   PC novo, sem a pasta anterior: usar a pasta completa ou a
-   branch Linux do GitHub, pois este zip é só atualização.
+   Opcional, para manter histórico/eventos atuais da versão antiga:
+   copiar o conteúdo da pasta data/ antiga para dentro da data/ nova,
+   ajustando o caminho da pasta antiga. Exemplo:
+     cp -a ~/PingMonitor-V2/data/. ~/monitor-de-ativos-Linux/data/
 
-3) PREPARAR O PYTHON (só na primeira vez)
-   cd ~/monitor-de-ativos
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
-   Se o venv der erro: sudo apt install python3-venv python3-pip
-   e repetir os comandos acima.
+3) ENTRAR NA PASTA NOVA
+     cd ~/monitor-de-ativos-Linux
+     ls
+   Devem aparecer: python  output  data  requirements.txt
 
-4) RODAR
-   cd ~/monitor-de-ativos
-   source .venv/bin/activate
-   MONITOR_HOST=0.0.0.0 python3 python/api.py
+4) PREPARAR O PYTHON (só na primeira vez nesta pasta)
+     python3 -m venv .venv
+     .venv/bin/pip install -r requirements.txt
+   Se a pasta .venv já existir, pular este passo.
+   Se der erro de venv: sudo apt install python3-venv python3-pip
+   e repetir os dois comandos acima.
 
-   O terminal fica ocupado com os logs: é normal, não fechar.
-   Parar: Ctrl + C
-   Ao fim do primeiro ciclo deve aparecer algo como:
+5) RODAR O SISTEMA
+     cd ~/monitor-de-ativos-Linux
+     MONITOR_HOST=0.0.0.0 .venv/bin/python python/api.py
+
+   O terminal fica ocupado mostrando os logs: é normal, não fechar.
+   Aguardar o primeiro ciclo terminar. Deve aparecer algo como:
      ONLINE : 2900
      OFFLINE: 213
      Ciclo de ping: 24.5 s | workers: 30 | ativos: 3113
+   Parar o sistema: Ctrl + C
 
-5) TESTAR NO NAVEGADOR
-   Descobrir o IP do mini PC:  hostname -I
-   Abrir:  http://IP-DO-MINI-PC:5000/offline
-   Página antiga: Ctrl + F5. Aguardar o primeiro ciclo terminar.
+6) ABRIR NAS TVs
+   Descobrir o IP do mini PC:
+     hostname -I
+   TV dos switches:   http://IP-DO-MINI-PC:5000/offline?tipo=SW
+   TV dos roteadores: http://IP-DO-MINI-PC:5000/offline?tipo=RA
+   Se abrir a página antiga: Ctrl + F5 no navegador.
 
-6) DEIXAR RODANDO SEM A JANELA ABERTA (opcional)
-   Parar o passo 4 com Ctrl + C e rodar:
-   cd ~/monitor-de-ativos
-   nohup env MONITOR_HOST=0.0.0.0 .venv/bin/python python/api.py > monitor.log 2>&1 &
-   tail -f monitor.log
-   Ctrl + C no tail só fecha o log. Parar o sistema:
-   pkill -f "python/api.py"
+7) DEIXAR RODANDO SEM A JANELA ABERTA (opcional)
+   Parar o passo 5 com Ctrl + C e rodar:
+     cd ~/monitor-de-ativos-Linux
+     nohup env MONITOR_HOST=0.0.0.0 .venv/bin/python python/api.py > monitor.log 2>&1 &
+   Ver os logs:        tail -f monitor.log
+   (Ctrl + C no tail só fecha a visualização do log)
+   Parar o sistema:    pkill -f "python/api.py"
 
 PROBLEMAS RÁPIDOS
-- Address already in use: versão antiga ainda na porta 5000.
+- Address already in use: a versão antiga ainda está na porta 5000.
+  Voltar ao passo 1.
+- No module named flask: faltou o passo 4, ou rodou com python3
+  em vez de .venv/bin/python.
 - Cannot assign requested address: rodou sem MONITOR_HOST=0.0.0.0.
-- No module named flask: ativar o .venv e instalar requirements.txt.
-- /offline dá 404: código novo não entrou ou não reiniciou;
-  conferir se existe output/offline.html.
-- Abre no mini PC, mas não de outro PC: firewall;
-  sudo ufw allow 5000/tcp (se o ufw estiver ativo).
-- Aviso de dados velhos na página: ciclo de ping parado ou lento;
-  olhar o terminal ou o monitor.log.
-
-AJUSTES OPCIONAIS (variáveis antes do comando de rodar)
-- MONITOR_PING_INTERVALO_SEGUNDOS=60  espera entre ciclos (padrão 60)
-- MONITOR_PING_WORKERS=30             pings em paralelo (padrão 30)
-  Exemplo: MONITOR_HOST=0.0.0.0 MONITOR_PING_WORKERS=60 python3 python/api.py
+- Página não abre de outro PC/TV: firewall do mini PC.
+  Se o ufw estiver ativo: sudo ufw allow 5000/tcp
+- Aviso de dados velhos na página: olhar o terminal ou o monitor.log,
+  o ciclo de ping pode estar parado.
