@@ -54,13 +54,39 @@ NÃO entrar na pasta python/ para rodar.
    TV dos roteadores: http://IP-DO-MINI-PC:5000/offline?tipo=RA
    Se abrir a página antiga: Ctrl + F5 no navegador.
 
-7) DEIXAR RODANDO SEM A JANELA ABERTA (opcional)
-   Parar o passo 5 com Ctrl + C e rodar:
-     cd ~/monitor-de-ativos-Linux
-     nohup env MONITOR_HOST=0.0.0.0 .venv/bin/python python/api.py > monitor.log 2>&1 &
-   Ver os logs:        tail -f monitor.log
-   (Ctrl + C no tail só fecha a visualização do log)
-   Parar o sistema:    pkill -f "python/api.py"
+7) INICIAR COM A MÁQUINA, SEM LOG NO TERMINAL (systemd)
+   Primeiro parar o sistema do passo 5 com Ctrl + C, para liberar a
+   porta 5000. Depois criar o serviço (colar o bloco inteiro):
+     sudo tee /etc/systemd/system/monitor-de-ativos.service > /dev/null <<'EOF'
+     [Unit]
+     Description=Monitor de Ativos
+     After=network-online.target
+     Wants=network-online.target
+
+     [Service]
+     User=wyn
+     WorkingDirectory=/var/www/html/monitor/monitor-de-ativos-Linux
+     Environment=MONITOR_HOST=0.0.0.0
+     ExecStart=/var/www/html/monitor/monitor-de-ativos-Linux/.venv/bin/python python/api.py
+     Restart=always
+     RestartSec=5
+
+     [Install]
+     WantedBy=multi-user.target
+     EOF
+   Se o usuário ou a pasta forem outros, ajustar User= e os caminhos.
+   Ativar para iniciar no boot e já subir agora:
+     sudo systemctl daemon-reload
+     sudo systemctl enable --now monitor-de-ativos
+   Conferir se está rodando:
+     systemctl status monitor-de-ativos
+   Os logs não aparecem no terminal; ficam no journal do sistema.
+   Ver logs quando precisar:
+     journalctl -u monitor-de-ativos -f
+   (Ctrl + C só fecha a visualização)
+   Parar / reiniciar o sistema:
+     sudo systemctl stop monitor-de-ativos
+     sudo systemctl restart monitor-de-ativos
 
 PROBLEMAS RÁPIDOS
 - Address already in use: a versão antiga ainda está na porta 5000.
